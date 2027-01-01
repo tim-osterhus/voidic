@@ -1,0 +1,14 @@
+UNIT Route VERSION 1
+EXPORT analyze
+
+ENTRY ROUTINE analyze(distances: Port<Int>, minutes: Port<Int>)
+  EFFECTS LOCAL USING NONE
+  YIELDS speed: Int
+  VAR row: Int
+  REPEAT (size distances) LIMIT 8
+    EMIT speed (/ distances[row] minutes[row])
+    SET row = (+ row 1)
+  END REPEAT
+  RETURN
+END ROUTINE
+END UNIT Route

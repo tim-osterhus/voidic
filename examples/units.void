@@ -1,0 +1,8 @@
+UNIT Units VERSION 1
+EXPORT as_units
+
+! The input is measured in thousandths. Return whole units.
+PURE ROUTINE as_units(thousandths: Int) -> Int
+  RETURN (/ thousandths 1000)
+END ROUTINE
+END UNIT Units

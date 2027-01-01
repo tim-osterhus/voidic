@@ -1,0 +1,43 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - name: Portable tests
+        run: node --permission --allow-fs-read=. --test --test-isolation=none
+      - name: CLI smoke test
+        shell: bash
+        run: |
+          temp=$(mktemp -d "$RUNNER_TEMP/voidic.XXXXXXXX")
+          ./voidic check examples/route.vic --profile manila
+          cat examples/trip.json | ./voidic run examples/route.vic --profile manila > "$temp/source.txt"
+          ./voidic build examples/route.vic --profile manila --out "$temp/route.vit"
+          ./voidic run "$temp/route.vit" < examples/trip.json > "$temp/replay.txt"
+          printf '%s\n' 'speed: 2' 'speed: 3' > "$temp/expected.txt"
+          diff -u "$temp/expected.txt" "$temp/source.txt"
+          diff -u "$temp/expected.txt" "$temp/replay.txt"
+          ./voidic run examples/route.vic --input examples/trip.json --save "$temp/report.txt" > "$temp/desktop.txt"
+          diff -u "$temp/expected.txt" "$temp/desktop.txt"
+          diff -u "$temp/expected.txt" "$temp/report.txt"
+          printf '%s\n' '{"distances":[90],"minutes":[30]}' > "$temp/another-trip.json"
+          if ./voidic run examples/route.vic --input "$temp/another-trip.json" --save "$temp/report.txt" 2> "$temp/overwrite.err"; then
+            echo 'Expected the existing report to be refused' >&2
+            exit 1
+          else
+            test "$?" -eq 2
+          fi
+          grep -q 'EEXIST' "$temp/overwrite.err"
+          diff -u "$temp/expected.txt" "$temp/report.txt"

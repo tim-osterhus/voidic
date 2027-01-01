@@ -1,0 +1,29 @@
+{
+  "name": "voidic",
+  "version": "0.3.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The Voidic Ledger Blocks compiler, runtime, debugger, and CLI",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "bin": {
+    "voidic": "./bin/voidic.mjs"
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./index.ts": "./index.ts",
+    "./ledger": "./ledger.ts",
+    "./ledger.ts": "./ledger.ts",
+    "./ledger/*.ts": "./ledger/*.ts",
+    "./ledger/*": "./ledger/*.ts",
+    "./stations": "./stations.ts",
+    "./stations.ts": "./stations.ts"
+  },
+  "scripts": {
+    "example": "node examples/run.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {}
+}

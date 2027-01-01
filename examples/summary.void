@@ -1,0 +1,13 @@
+UNIT Summary VERSION 1
+USE Units VERSION 1 ONLY as_units
+EXPORT summarize
+
+ENTRY ROUTINE summarize(readings: Port<Int>, flags: Port<Byte>)
+  EFFECTS LOCAL
+  YIELDS sample_count: Int, whole_units: Int, flag_total: Int
+  EMIT sample_count (size readings)
+  EMIT whole_units (as_units (sum readings))
+  EMIT flag_total (sum flags)
+  RETURN
+END ROUTINE
+END UNIT Summary
