@@ -1,0 +1,24 @@
+THEOREM support_correct
+  FOR ALL trust, fresh: Int
+  FOR ALL budget: Nat
+  FOR ALL trust_tail, fresh_tail: Int[]
+  ASSUME trust_percent: (between trust 0 100)
+  ASSUME fresh_percent: (between fresh 0 100)
+  ASSUME enough: (<= 7 budget)
+  SHOW (exists result (and
+    (halted (run Check.run trust fresh budget trust_tail fresh_tail) 6 7
+      (registers trust fresh (* trust fresh) (+ (* trust fresh) 50) result)
+      (event support result))
+    (fits (* trust fresh))
+    (fits (+ (* trust fresh) 50))
+    (fits result)
+    (between result 0 (min trust fresh))
+    (<= (- (* 100 result) 50) (* trust fresh))
+    (< (* trust fresh) (+ (* 100 result) 50))))
+  PROOF
+    EXPAND support
+    INVARIANT product_bound: (between (* trust fresh) 0 10000)
+    EXECUTE Check.run
+    ARITHMETIC
+  END PROOF
+END THEOREM

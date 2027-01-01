@@ -3,13 +3,15 @@ import { compile, type Program } from "./ledger/compile.ts";
 import { execute, print } from "./ledger/machine.ts";
 import { backrooms, checkProfile, LedgerError, limits, Meter, report } from "./ledger/meter.ts";
 import { programProfile } from "./ledger/program.ts";
-import { createTape, type Tape } from "./ledger/tape.ts";
+import type { JobLimits } from "./ledger/storage.ts";
+import { createTape, type DebugTape, type Tape } from "./ledger/tape.ts";
 
 export { backrooms, LedgerError, limits, report };
 export { createProfile, standalone, type Limits, type Profile } from "./ledger/meter.ts";
 
 export type PortData = Record<string, number[]>;
-export type TapeResult = { tape: Tape } | { error: string; line?: number };
+type TapeFailure = { error: string; line?: number };
+export type TapeResult = { tape: Tape } | TapeFailure;
 export interface LedgerResult {
   ok: boolean; lines: string[]; line?: number; work: number;
   trace: string[];
@@ -47,14 +49,15 @@ function namedInputs(program: Program, inputs: PortData) {
     ports.size ? `This machine has ${[...ports.keys()].join(", ")}.` : "This machine has none.");
 }
 
-/** Compile for debugging. A library error names its line in the message only. */
+/** Compile for debugging with optional dynamic job quotas. A library error names its line in the message only. */
 export function openTape(source: string, inputs: PortData = {}, library = "",
-  build?: (sheet: string, installed: string) => Program, profile = backrooms): TapeResult {
+  build?: (sheet: string, installed: string) => Program, profile = backrooms,
+  overrides?: Partial<JobLimits>): { tape: DebugTape } | TapeFailure {
   checkProfile(profile);
   try {
     const program = build ? build(String(source), library) : compile(String(source), new Meter(profile), library);
     if (programProfile(program) !== profile) throw new TypeError("Debugger and program profiles differ.");
-    return { tape: createTape(program, namedInputs(program, inputs)) };
+    return { tape: createTape(program, namedInputs(program, inputs), overrides) };
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     return { error: report(error), ...(!error.library && { line: error.line }) };

@@ -11,11 +11,17 @@ const summary = {
   filename: "summary.void", text: example("summary.void"), library: example("units.void"), libraryName: "units.void",
   input: '{"readings":[1700,3300],"flags":[1,0]}',
 };
+const score = {
+  filename: "score.vic", text: example("score.vic"), library: example("scoring.vic"), libraryName: "rules/scoring.vic",
+  input: '{"ratings":[1000],"delays":[3]}',
+};
+const badScore = '{"ratings":[-1],"delays":[3]}';
 const neverRead = () => assert.fail("unexpected input read");
 const sheet = (body, ports = "") => [
   "UNIT Test VERSION 1", "EXPORT main", `ENTRY ROUTINE main(${ports})`, "EFFECTS LOCAL USING NONE",
   "YIELDS out: Int", body, "RETURN", "END ROUTINE", "END UNIT Test",
 ].join("\n");
+const withRoutine = (body, routine) => sheet(body).replace("EXPORT main\n", `EXPORT main\n${routine}\n`);
 const call = (command, changes) => perform({ ...route, command, ...changes });
 function refuse(result, pattern) {
   assert.equal(result.status, 1);
@@ -88,6 +94,74 @@ test("library errors retain the library source and runtime caller across legacy 
   const debug = call("debug", { filename: "moved.vit", text: tape, input: fault.input });
   refuse(debug, /E_ZERO_DIVISOR.*\nmoved.vit#library:6/);
   assert.match(debug.stdout, /moved.vit:9/);
+});
+
+test("debug enters nested library frames, preserves caller lines and steps back to the sheet", () => {
+  const debug = options => call("debug", { ...score, ...options });
+  const start = debug({ breakLine: 8, stepIn: 0 });
+  assert.equal(start.status, 0);
+  assert.match(start.stdout, /paused.*0 W[\s\S]*main at score\.vic:8/);
+  assert.doesNotMatch(start.stdout, /at rules\/scoring\.vic/);
+  const entered = debug({ breakLine: 8, stepIn: 4 });
+  assert.equal(entered.status, 0);
+  assert.match(entered.stdout, /main at score\.vic:8\n +EMIT score.*\n +route_score at rules\/scoring\.vic:16\n +SET total.*\n +weighted at rules\/scoring\.vic:5\n +REQUIRES \(>= quality 0\)\nlocals: quality = 1000/);
+  const caller = debug({ breakLine: 8, stepIn: 4, stepOut: 1 });
+  assert.equal(caller.status, 0);
+  assert.match(caller.stdout, /route_score at rules\/scoring\.vic:17\n +LET penalty.*\nlocals: .*total = 0\.875/);
+  assert.doesNotMatch(caller.stdout, /weighted at /);
+  const expected = debug({ breakLine: 8, steps: 1 });
+  assert.equal(expected.status, 0);
+  assert.match(expected.stdout, /main at score\.vic:9\n +RETURN\nlocals: \(none\)\nscore: 0\.500\n$/);
+  assert.deepEqual(debug({ breakLine: 8, stepIn: 4, stepOut: 2 }), expected);
+  assert.deepEqual(debug({ breakLine: 16 }), debug());
+  assert.deepEqual(debug({ stepOut: Number.MAX_SAFE_INTEGER }), debug());
+  for (const flags of [{ stepIn: 0 }, { stepOut: 0 }]) {
+    refuse(debug({ steps: 0, ...flags, input: neverRead }), /E_USAGE.*--steps/);
+  }
+});
+
+test("framed run faults suppress previous output and debug keeps it with the library and caller locations", () => {
+  const source = { ...score, input: badScore, text: score.text.replace("  EMIT score", '  EMIT score "earlier"\n  EMIT score') };
+  const debug = call("debug", { ...source, stepIn: Number.MAX_SAFE_INTEGER });
+  const batch = call("run", source);
+  const trace = /main at score\.vic:9\n +EMIT score \(text .*\n +route_score at rules\/scoring\.vic:16\n +SET total.*\n +weighted at rules\/scoring\.vic:5:12\n +REQUIRES \(>= quality 0\)/;
+  for (const fault of [batch, debug]) {
+    refuse(fault, /E_REQUIRES.*Library line 5:12/);
+    assert.match(fault.stderr, trace);
+  }
+  assert.equal(batch.stdout, "");
+  assert.match(debug.stdout, /fault.* W\nrules\/scoring\.vic:5\n  REQUIRES.*\nlocals: quality = -1\nscore: earlier\n$/);
+});
+
+test("an inlined library fault names the expression and the sheet frame that called it", () => {
+  const source = {
+    filename: "mixed.vic",
+    libraryName: "units.vic",
+    input: neverRead,
+    text: `UNIT Mixed VERSION 1
+USE Units VERSION 1 ONLY quotient
+EXPORT main
+PURE ROUTINE divide(n: Int) -> Int
+  LET divisor = n
+  RETURN (quotient divisor)
+END ROUTINE
+ENTRY ROUTINE main()
+  EFFECTS LOCAL USING NONE
+  YIELDS out: Int
+  EMIT out (divide 0)
+  RETURN
+END ROUTINE
+END UNIT Mixed`,
+    library: `UNIT Units VERSION 1
+EXPORT quotient
+PURE ROUTINE quotient(n: Int) -> Int
+  RETURN (/ 1 n)
+END ROUTINE
+END UNIT Units`,
+  };
+  for (const command of ["run", "debug"]) {
+    refuse(call(command, source), /E_ZERO_DIVISOR.*\nunits\.vic:4:10\n  RETURN \(\/ 1 n\)\nStack\n +main at mixed\.vic:11\n +EMIT out \(divide 0\)\n +divide at mixed\.vic:6\n +RETURN \(quotient divisor\)/);
+  }
 });
 
 test("station checks and builds use full ports, execution uses actual lengths, and no station storage is granted", () => {
@@ -193,4 +267,139 @@ test("altered instructions, costs, metadata and unexpected serialized state neve
     refuse(load(text), /E_VOIDTAPE/);
   }
   refuse(load(artifact.replace('"manila"', '"__proto__"')), /E_PROFILE/);
+});
+
+test("built frames retain canonical parameters, operands and positions, with no recorded library path", () => {
+  const client = { ...score, filename: "compare.vic", text: example("compare.vic"), profile: "manila", input: neverRead };
+  assert.equal(call("run", client).stdout, "first: 0.500\nsecond: 0.656\n");
+  const { artifact } = call("build", client);
+  assert.equal(call("build", { ...client, libraryName: "renamed.vic" }).artifact, artifact);
+  assert.ok(!artifact.includes(score.libraryName));
+  const moved = { filename: "relocated.vit", text: artifact, input: neverRead };
+  assert.deepEqual(call("run", moved), call("run", client));
+  const stopped = call("debug", { ...moved, breakLine: 8, stepIn: 4 });
+  assert.match(stopped.stdout, /main at relocated\.vit:8[\s\S]*route_score at relocated\.vit#library:16[\s\S]*weighted at relocated\.vit#library:5/);
+
+  const { artifact: withPorts } = call("build", score);
+  for (const edit of [
+    saved => { saved.program.routines[0].params++; },
+    saved => { saved.program.routines[0].start++; },
+    saved => { delete saved.program.routines[0].library; },
+    saved => { saved.program.routines[0].locals[0].from++; },
+    saved => { saved.program.args[0][0]++; },
+    saved => { saved.program.code.find(row => row.op === "call").b++; },
+    saved => { saved.program.code.find(row => row.at?.library).at.column++; },
+    saved => { saved.runtime.version = "0.3.0"; },
+  ]) {
+    const saved = JSON.parse(withPorts);
+    edit(saved);
+    for (const command of ["run", "debug", "check"]) {
+      refuse(call(command, { ...moved, text: JSON.stringify(saved) }), /E_VOIDTAPE.*Rebuild from source/);
+    }
+  }
+  const failed = call("run", { ...moved, text: withPorts, input: badScore });
+  assert.equal(failed.stdout, "");
+  refuse(failed, /E_REQUIRES[\s\S]*main at relocated\.vit:8[\s\S]*route_score at relocated\.vit#library:16[\s\S]*weighted at relocated\.vit#library:5:12/);
+});
+
+test("dynamic checks, builds and debug distinguish initial footprint, unknown work and live storage", () => {
+  const source = {
+    filename: "growing.vic", input: neverRead,
+    text: withRoutine(`BUFFER data: List
+VAR n: Int
+WHILE (< n 40)
+  PUSH data (countdown n)
+  SET n = (+ n 1)
+END WHILE
+EMIT out (item data 39)
+RELEASE data`, `PURE ROUTINE countdown(n: Int) -> Int
+IF (= n 0)
+  RETURN 0
+END IF
+RETURN (+ 1 (countdown (- n 1)))
+END ROUTINE`),
+  };
+  const compiled = compile(source.text, new Meter(standalone));
+  const tape = createTape(compiled, []);
+  assert.equal(compiled.worst, Infinity);
+  for (const command of ["check", "build"]) {
+    const result = call(command, source);
+    assert.equal(result.status, 0);
+    assert.ok(result.stdout.includes(`${tape.bytes} bytes RAM initially, unknown work, up to ${standalone.limits.memory} live guest bytes`));
+    assert.doesNotMatch(result.stdout, /Infinity|at most \d+ W|warning/);
+    refuse(call(command, { ...source, profile: "manila" }), /E_TARGET/);
+  }
+  const { artifact } = call("build", source);
+  const saved = JSON.parse(artifact);
+  assert.equal(saved.program.worst, null);
+  assert.equal(saved.program.dynamic, true);
+  assert.deepEqual(saved.program.buffers, [{ name: "data", kind: "List" }]);
+  assert.equal(call("build", source).artifact, artifact);
+  const moved = { filename: "relocated.vit", text: artifact, input: neverRead };
+  assert.deepEqual(call("run", moved), { status: 0, stdout: "out: 39\n", stderr: "" });
+  assert.deepEqual(call("run", source), call("run", moved));
+  const debugResult = call("debug", moved);
+  assert.equal(debugResult.status, 0);
+  assert.match(debugResult.stdout, /finished.*\nrelocated\.vit:/);
+  for (const mode of ["steps", "stepIn", "stepOut"]) {
+    assert.deepEqual(call("debug", { ...moved, [mode]: Number.MAX_SAFE_INTEGER }), debugResult);
+  }
+  const memory = /memory: (\d+) live guest bytes, (\d+) peak/.exec(debugResult.stdout);
+  assert.ok(memory);
+  assert.ok(Number(memory[2]) > Number(memory[1]));
+  for (const change of [
+    tape => { tape.program.worst = 1; },
+    tape => { tape.program.worst = "Infinity"; },
+    tape => { delete tape.program.dynamic; },
+    tape => { tape.program.buffers[0].kind = "Text"; },
+    tape => { tape.runtime.version = "0.4.0-dev.0"; },
+  ]) {
+    const altered = JSON.parse(artifact);
+    change(altered);
+    refuse(call("run", { ...moved, text: JSON.stringify(altered) }), /E_VOIDTAPE.*Rebuild from source/);
+  }
+  const bounded = JSON.parse(call("build", { text: sheet("EMIT out 1") }).artifact);
+  bounded.program.worst = null;
+  refuse(call("check", { ...moved, text: JSON.stringify(bounded) }), /E_VOIDTAPE.*Rebuild from source/);
+});
+
+test("the CLI preserves inspection output at a host wait and withholds unfinished run output", () => {
+  const source = { text: sheet("VAR next: Int\nEMIT out 9\nRECEIVE next\nEMIT out next"), input: neverRead };
+  const batch = call("run", source);
+  refuse(batch, /E_INPUT_REQUIRED.*Line 8.*portable tape API/);
+  assert.equal(batch.stdout, "");
+  const waiting = call("debug", source);
+  refuse(waiting, /E_INPUT_REQUIRED.*Line 8.*portable tape API/);
+  assert.match(waiting.stdout, /waiting.* 1 W[\s\S]*RECEIVE next[\s\S]*out: 9\n$/);
+  const entry = call("debug", { ...source, steps: 0 });
+  assert.equal(entry.status, 0);
+  assert.match(entry.stdout, /paused.*0 W/);
+  assert.doesNotMatch(entry.stdout, /out: 9/);
+  assert.deepEqual(call("debug", { ...source, stepIn: 0, stepOut: 0 }), entry);
+  for (const options of [{ steps: 12 }, { stepIn: 12, stepOut: 12 }, { breakLine: 9 }]) {
+    assert.deepEqual(call("debug", { ...source, ...options }), waiting);
+  }
+});
+
+test("consecutive debugger steps share the batch work ceiling even when each call fits", () => {
+  const text = withRoutine(`BUFFER data: List
+EMIT out (slow 32768)
+EMIT out (slow 32768)`, `PURE ROUTINE slow(n: Int) -> Int
+REPEAT n LIMIT 32768
+  REPEAT 17 LIMIT 17
+  END REPEAT
+END REPEAT
+RETURN n
+END ROUTINE`);
+  const source = { text, input: neverRead };
+  const paused = call("debug", { ...source, steps: 1 });
+  assert.equal(paused.status, 0);
+  assert.match(paused.stdout, /paused[\s\S]*out: 32768\n$/);
+  const batch = call("run", source);
+  assert.equal(batch.stdout, "");
+  refuse(batch, /E_WORK_LIMIT/);
+  const stopped = call("debug", { ...source, steps: 2 });
+  refuse(stopped, /E_WORK_LIMIT/);
+  assert.match(stopped.stdout, new RegExp(`fault.*${standalone.limits.steps} W[\\s\\S]*out: 32768\\n$`));
+  assert.equal(stopped.stdout.match(/out: 32768/g).length, 1);
 });

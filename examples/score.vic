@@ -1,0 +1,11 @@
+UNIT Score VERSION 1
+USE Scoring VERSION 1 ONLY route_score
+EXPORT main
+
+ENTRY ROUTINE main(ratings: Port<Int>, delays: Port<Int>)
+  EFFECTS LOCAL USING NONE
+  YIELDS score: Bytes
+  EMIT score (text (route_score ratings[0] delays[0]))
+  RETURN
+END ROUTINE
+END UNIT Score

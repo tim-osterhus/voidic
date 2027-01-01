@@ -1,0 +1,17 @@
+UNIT Score VERSION 1
+EXPORT support
+PURE ROUTINE support(trust: Int, fresh: Int) -> Int
+  RETURN (/ (+ (* fresh trust) 50) 100)
+END ROUTINE
+END UNIT Score
+
+UNIT Check VERSION 1
+USE Score VERSION 1 ONLY support
+EXPORT run
+ENTRY ROUTINE run(trust: Port<Int>, fresh: Port<Int>)
+  EFFECTS LOCAL
+  YIELDS support: Int
+  EMIT support (support trust[0] fresh[0])
+  RETURN
+END ROUTINE
+END UNIT Check

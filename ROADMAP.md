@@ -1,14 +1,18 @@
-# Voidic development roadmap
+# Voidic roadmap
 
-## Working in v0.3.0
+## Available in 0.5.0
 
-The developer preview includes the Ledger Blocks language, a compiler and bounded VM, a source-level debugger, and a dependency-free CLI for Node. You can run and check a sheet, debug it with a breakpoint and source steps, or build a Voidtape and replay it. The CLI can simulate station resource limits, and the Node API lets a host choose limits and supply inputs. Start with the [quickstart](README.md) or [language guide](LANGUAGE.md).
+The [developer preview](README.md) includes the Ledger Blocks compiler, bounded VM, source debugger and Node API. Start with a `PRINT` expression or write an explicit sheet with named input ports and typed outputs. The authoring session can display the shorthand in Full form and keep a running tape independent of edits. Scalar routines support call frames, executable contracts and debugger steps into and out of calls. `Fixed` provides arithmetic in thousandths.
 
-The current model suits small jobs with explicit inputs, bounded loops, and fixed-size local storage. Pure routines return one expression and cannot recurse. Text is byte-based. Station profiles simulate RAM and work admission. The preview provides local CLI and Node workflows, with host I/O limited to the explicit arguments and streams documented in the guide.
+The standalone target supports condition-controlled loops, recursive scalar routines, growable lists, byte text, integer maps and host-fed events. A Node host can schedule finite execution slices, drain output and restore paused jobs. The `backrooms` compatibility profile retains bounded loops, acyclic calls and fixed-capacity storage. The station presets add simulated RAM and work admission. See the [language guide](LANGUAGE.md).
+
+The separate [proof preview](proof/README.md) generates and replays certificates for two pinned traces of one routine. Its scope is the published claim, the supplied rule set and those traces. `voidic check` assesses the selected target, `voidic build` creates a Voidtape, and routine contracts are runtime checks.
 
 ## Development priorities
 
-- Make routine definitions and calls easier to write and debug. Keep source locations and resource accounting visible as routine support grows.
-- Expand collection and text support within explicit limits. Preserve predictable work and memory accounting as programs move beyond fixed local storage.
-- Improve diagnostics, examples, and target documentation. The CLI currently operates on a single entry sheet and an optional explicit library. A project manifest (`voidic.toml`) is reserved for future tooling. A browser workbench is also a planned way to learn, run, and debug locally.
-- Develop optional tools for testing, exploring, and checking proof claims. A proof needs an explicit property, assumptions, and a verifier. The `.vic.pf` extension is reserved for proof inputs and `.vic.cert` for certificates, separate from `.vic` source and `.vit` builds. This preview's `check` compiles and assesses the target, and `build` produces a Voidtape. `REQUIRES` and `ENSURES` are executable checks. Proof commands and certificate export remain planned.
+- Keep work estimates, live memory accounting and source locations visible as the language and diagnostics evolve.
+- Evaluate arithmetic, collection and text forms against the needs of both targets, including cross-target behavior and resource costs.
+- Improve examples and explore authoring workflows around the session API. The CLI currently works with a single entry sheet and an optional explicit library. `voidic.toml` remains a reserved name.
+- Explore what additional proof claims would require in terms of explicit assumptions, checkable rules and independently replayable certificates.
+
+The [changelog](CHANGELOG.md) summarizes changes since the [v0.3.0 developer preview](https://github.com/tim-osterhus/voidic/releases/tag/v0.3.0).

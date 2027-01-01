@@ -19,9 +19,9 @@ export function cells(type: Type): number {
   if (isScalar(type)) return 1;
   return isText(type) ? type.cap! + 1 : isList(type) ? type.length! * cells(type.of) : type.cells;
 }
-/** Storage on the machine: 4 bytes for an Int, 1 for a Bool, 2 more than the capacity for Bytes. */
+/** Storage on the machine: 4 bytes for Int and Fixed, 1 for Bool, 2 more than the capacity for Bytes. */
 export function bytes(type: Type): number {
-  if (isScalar(type)) return type === "Int" ? 4 : 1;
+  if (isScalar(type)) return type === "Bool" ? 1 : 4;
   return isText(type) ? type.cap! + 2 : isList(type) ? type.length! * bytes(type.of) : type.bytes;
 }
 export function typeName(type: Type): string {
@@ -35,7 +35,7 @@ export function fits(want: Type, got: Type): boolean {
 }
 /** Append the starting cells of a type: 0, false and empty text. */
 export function blank(type: Type, out: Value[]) {
-  if (isScalar(type)) out.push(type === "Int" ? 0 : false);
+  if (isScalar(type)) out.push(type === "Bool" ? false : 0);
   else if (isText(type)) for (let i = 0; i <= type.cap!; i++) out.push(0);
   else if (isList(type)) for (let i = 0; i < type.length!; i++) blank(type.of, out);
   else for (const field of type.fields) blank(field.type, out);

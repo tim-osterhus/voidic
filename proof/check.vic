@@ -1,0 +1,132 @@
+UNIT SupportKernel VERSION 1
+EXPORT verify
+
+PURE ROUTINE row(tag: Int, a: Int, b: Int, c: Int, op: Int, dest: Int, left: Int, right: Int) -> Bool
+  IF (not (= tag op))
+    RETURN FALSE
+  END IF
+  IF (not (= a dest))
+    RETURN FALSE
+  END IF
+  IF (not (= b left))
+    RETURN FALSE
+  END IF
+  RETURN (= c right)
+END ROUTINE
+
+PURE ROUTINE window(k: Int, tag: Int, low: Int, high: Int, divisor: Int) -> Bool
+  IF (not (= tag 8))
+    RETURN FALSE
+  END IF
+  IF (not (= divisor 100))
+    RETURN FALSE
+  END IF
+  ! Compact.bias implies k = 50. Guard before either subtraction, even for INT_MIN.
+  IF (not (= k 50))
+    RETURN FALSE
+  END IF
+  IF (< low -50)
+    RETURN FALSE
+  END IF
+  IF (> low (- 0 k))
+    RETURN FALSE
+  END IF
+  IF (< high (- (- divisor 1) k))
+    RETURN FALSE
+  END IF
+  RETURN (< high 50)
+END ROUTINE
+
+PURE ROUTINE bounds(k: Int, tag: Int, product: Int, total: Int, quotient: Int) -> Bool
+  REQUIRES (= k 50)
+  IF (not (= tag 7))
+    RETURN FALSE
+  END IF
+  IF (< product (* 100 100))
+    RETURN FALSE
+  END IF
+  ! All three caps are Int32. A larger mathematical sum cannot fit under total.
+  IF (> product (- 2147483647 k))
+    RETURN FALSE
+  END IF
+  IF (> (+ product k) total)
+    RETURN FALSE
+  END IF
+  ! Here total >= 10050, so truncation and Euclidean division agree.
+  RETURN (<= (/ total 100) quotient)
+END ROUTINE
+
+ENTRY ROUTINE verify(tape: Port<Int>, claim: Port<Byte>, env: Port<Byte>, cert: Port<Int>)
+  EFFECTS LOCAL USING NONE
+  YIELDS valid: Int, reason: Int
+  VAR i: Int, first: Int, second: Int
+  WHEN (not (= (size tape) 31)) GO TO bad_length
+  WHEN (not (= (size claim) 167)) GO TO bad_length
+  WHEN (not (= (size env) 171)) GO TO bad_length
+  WHEN (not (= (size cert) 40)) GO TO bad_length
+
+  ! Closed statement and environment. No proof-supplied definitions or axioms.
+  WHEN (not (= (slice claim 0 16) "support_correct ")) GO TO bad_claim
+  IF (= (slice claim 16 2) "TF")
+    SET first = 0
+    SET second = 1
+  ELSE
+    IF (not (= (slice claim 16 2) "FT"))
+      EMIT reason 2
+      RETURN
+    END IF
+    SET first = 1
+    SET second = 0
+  END IF
+  WHEN (not (= (slice claim 18 68) " Check.run trust,fresh:Int[0,100] tails:Int[] budget:Nat>=7 halt:6/7")) GO TO bad_claim
+  WHEN (not (= (slice claim 86 80) " regs:t,f,t*f,t*f+50,r emit:support(r) fits:i32 0<=r<=min(t,f) -50<=t*f-100*r<50")) GO TO bad_claim
+  WHEN (not (= claim[166] 10)) GO TO bad_claim
+  WHEN (not (= (slice env 0 81) "support-kernel/1 vr6-support-i32le-v1 ledger-indexed/1 g24-ledger/1 ledger-work/1")) GO TO bad_env
+  WHEN (not (= (slice env 81 89) " Score.support/1 Check.run/1 div:trunc clamp:262144 rules:Trace,Bounds,Window axioms:none")) GO TO bad_env
+  WHEN (not (= env[170] 10)) GO TO bad_env
+
+  ! Match the three actual constants and every field of the seven charged rows.
+  REPEAT 31 LIMIT 31
+    IF (not (= tape[i] cert[(+ i 1)]))
+      EMIT reason 4
+      RETURN
+    END IF
+    SET i = (+ i 1)
+  END REPEAT
+
+  ! Trace also constrains the certificate independently of the supplied tape.
+  WHEN (not (= cert[0] 0)) GO TO bad_trace
+  WHEN (not (= cert[2] 100)) GO TO bad_trace
+  WHEN (not (= cert[3] 0)) GO TO bad_trace
+  WHEN (not (row cert[4] cert[5] cert[6] cert[7] 1 0 0 -3)) GO TO bad_trace
+  WHEN (not (row cert[8] cert[9] cert[10] cert[11] 1 1 1 -3)) GO TO bad_trace
+  WHEN (not (row cert[12] cert[13] cert[14] cert[15] 2 2 first second)) GO TO bad_trace
+  WHEN (not (row cert[16] cert[17] cert[18] cert[19] 3 3 2 -1)) GO TO bad_trace
+  WHEN (not (row cert[20] cert[21] cert[22] cert[23] 4 4 3 -2)) GO TO bad_trace
+  WHEN (not (row cert[24] cert[25] cert[26] cert[27] 5 0 4 0)) GO TO bad_trace
+  WHEN (not (row cert[28] cert[29] cert[30] cert[31] 6 0 0 0)) GO TO bad_trace
+  WHEN (not (window cert[1] cert[36] cert[37] cert[38] cert[39])) GO TO bad_window
+  WHEN (not (bounds cert[1] cert[32] cert[33] cert[34] cert[35])) GO TO bad_bounds
+  EMIT valid 1
+  RETURN
+
+  MARK bad_length
+  EMIT reason 1
+  RETURN
+  MARK bad_claim
+  EMIT reason 2
+  RETURN
+  MARK bad_env
+  EMIT reason 3
+  RETURN
+  MARK bad_trace
+  EMIT reason 5
+  RETURN
+  MARK bad_window
+  EMIT reason 6
+  RETURN
+  MARK bad_bounds
+  EMIT reason 7
+  RETURN
+END ROUTINE
+END UNIT SupportKernel

@@ -1,0 +1,21 @@
+UNIT Depth VERSION 1
+EXPORT main
+
+PURE ROUTINE sum_to(n: Int) -> Int
+  REQUIRES (>= n 0)
+  IF (= n 0)
+    RETURN 0
+  ELSE
+    LET smaller = (sum_to (- n 1))
+    RETURN (+ n smaller)
+  END IF
+END ROUTINE
+
+ENTRY ROUTINE main()
+  EFFECTS LOCAL USING NONE
+  YIELDS triangle: Int
+  ! The 81 live calls exceed the default syntax nesting limit of 32.
+  EMIT triangle (sum_to 80)
+  RETURN
+END ROUTINE
+END UNIT Depth

@@ -18,11 +18,11 @@ export const limits = Object.freeze({
   pures: 128,
   params: 32,
   yields: 32,
-  /** Local names and temporaries. */
+  /** Local names and temporaries per routine. */
   registers: 128,
   /** Scratch bytes. */
   scratch: 128,
-  /** Nested REPEAT blocks, and passes through any one of them. */
+  /** Nested REPEAT blocks per routine, and passes through any one of them. */
   loops: 8,
   repeat: 10000,
   /** Bytes in one (slice start length). */
@@ -32,7 +32,8 @@ export const limits = Object.freeze({
   /** RECORD types on a sheet, and fields in each. */
   records: 32,
   fields: 32,
-  /** Values in one list, bytes in one text, and bytes of lists, texts and records together. */
+  /** Values in one list, bytes in one text, and bytes of stored values. The memory ceiling
+   * applies separately to all initial images and to entry storage plus the live call stack. */
   list: 512,
   text: 128,
   memory: 16384,

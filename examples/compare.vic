@@ -1,0 +1,12 @@
+UNIT Compare VERSION 1
+USE Scoring VERSION 1 ONLY route_score
+EXPORT main
+
+ENTRY ROUTINE main()
+  EFFECTS LOCAL USING NONE
+  YIELDS first: Bytes, second: Bytes
+  EMIT first (text (route_score 1000 3))
+  EMIT second (text (route_score 750 0))
+  RETURN
+END ROUTINE
+END UNIT Compare

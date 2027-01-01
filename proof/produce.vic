@@ -1,0 +1,387 @@
+UNIT SupportProof VERSION 1
+EXPORT produce
+
+! A closed grammar for the support_correct theorem. first[n] is the
+! starting byte of line n, first[n+1] points just beyond its LF.
+PURE ROUTINE says(data: Int[], first: Int[], n: Int, expected: Bytes) -> Bool
+  RETURN (= (slice data first[n] (- (- first[(+ n 1)] first[n]) 1)) expected)
+END ROUTINE
+
+PURE ROUTINE matches(op: Int, dest: Int, x: Int, y: Int,
+                     tag: Int, out: Int, left: Int, right: Int) -> Bool
+  IF (not (= op tag))
+    RETURN FALSE
+  END IF
+  IF (not (= dest out))
+    RETURN FALSE
+  END IF
+  IF (not (= x left))
+    RETURN FALSE
+  END IF
+  RETURN (= y right)
+END ROUTINE
+
+! Least S satisfying S - k >= P. Subtraction is safe since k is a
+! nonnegative bias and the search stays in [P, MAX]. Check existence first.
+PURE ROUTINE sum_bound(product: Int, bias: Int) -> Int
+  VAR lo: Int, hi: Int
+  SET lo = product
+  SET hi = 2147483647
+  IF (> product (- hi bias))
+    RETURN -1
+  END IF
+  REPEAT 31 LIMIT 31
+    IF (< lo hi)
+      LET mid = (+ lo (/ (- hi lo) 2))
+      IF (< (- mid bias) product)
+        SET lo = (+ mid 1)
+      ELSE
+        SET hi = mid
+      END IF
+    END IF
+  END REPEAT
+  RETURN lo
+END ROUTINE
+
+! Least R satisfying S - R*D < D. Restrict R so R*D always fits.
+! S <= MAX guarantees the upper endpoint works, even when S = MAX.
+PURE ROUTINE quotient_bound(numerator: Int, divisor: Int) -> Int
+  VAR lo: Int, hi: Int
+  SET hi = (/ 2147483647 divisor)
+  REPEAT 31 LIMIT 31
+    IF (< lo hi)
+      LET mid = (+ lo (/ (- hi lo) 2))
+      IF (>= (- numerator (* mid divisor)) divisor)
+        SET lo = (+ mid 1)
+      ELSE
+        SET hi = mid
+      END IF
+    END IF
+  END REPEAT
+  RETURN lo
+END ROUTINE
+
+ENTRY ROUTINE produce(tape: Port<Int>, claim: Port<Byte>, env: Port<Byte>, proof: Port<Byte>)
+  EFFECTS LOCAL USING NONE
+  YIELDS word: Int, reason: Int
+  VAR left: Int, right: Int, order: Bytes[2]
+  IF (not (= (size env) 171))
+    EMIT reason 30
+    RETURN
+  END IF
+  IF (not (= (slice env 0 (size env))
+             (join "support-kernel/1 vr6-support-i32le-v1 ledger-indexed/1 g24-ledger/1 ledger-work/1 "
+                   "Score.support/1 Check.run/1 div:trunc clamp:262144 rules:Trace,Bounds,Window axioms:none" (char 10))))
+    EMIT reason 30
+    RETURN
+  END IF
+  IF (not (= (size claim) 167))
+    EMIT reason 31
+    RETURN
+  END IF
+  SET order = (slice claim 16 2)
+  IF (= order "TF")
+    SET left = 0
+    SET right = 1
+  ELSE
+    IF (not (= order "FT"))
+      EMIT reason 31
+      RETURN
+    END IF
+    SET left = 1
+    SET right = 0
+  END IF
+  IF (not (= (slice claim 0 (size claim))
+             (join "support_correct " order " Check.run trust,fresh:Int[0,100] tails:Int[] budget:Nat>=7 halt:6/7 "
+                   "regs:t,f,t*f,t*f+50,r emit:support(r) fits:i32 0<=r<=min(t,f) -50<=t*f-100*r<50" (char 10))))
+    EMIT reason 31
+    RETURN
+  END IF
+
+  ! Split once, then parse every declaration, goal and tactic in order.
+  ! Exactly 24 lines, <= 814 bytes with the ten-digit cap and ARITHMETIC.
+  VAR first: Int[26], line: Int, pos: Int
+  SET line = 1
+  IF (> (size proof) 814)
+    EMIT reason 25
+    RETURN
+  END IF
+  REPEAT (size proof) LIMIT 814
+    IF (= proof[pos] 10)
+      IF (> line 24)
+        EMIT reason 25
+        RETURN
+      END IF
+      IF (> (- pos first[line]) 80)
+        EMIT reason line
+        RETURN
+      END IF
+      SET line = (+ line 1)
+      SET first[line] = (+ pos 1)
+    END IF
+    SET pos = (+ pos 1)
+  END REPEAT
+  IF (not (= line 25))
+    EMIT reason 25
+    RETURN
+  END IF
+  IF (not (= first[25] (size proof)))
+    EMIT reason 25
+    RETURN
+  END IF
+  IF (not (says proof first 1 "THEOREM support_correct"))
+    EMIT reason 1
+    RETURN
+  END IF
+  IF (not (says proof first 2 "  FOR ALL trust, fresh: Int"))
+    EMIT reason 2
+    RETURN
+  END IF
+  IF (not (says proof first 3 "  FOR ALL budget: Nat"))
+    EMIT reason 3
+    RETURN
+  END IF
+  IF (not (says proof first 4 "  FOR ALL trust_tail, fresh_tail: Int[]"))
+    EMIT reason 4
+    RETURN
+  END IF
+  ! Bind the two [0,100] intervals in read-register order. These and the
+  ! budget, result scale and margins are fixed by the independent claim.
+  VAR upper: Int[2]
+  SET upper[0] = 100
+  SET upper[1] = 100
+  IF (not (says proof first 5 (join "  ASSUME trust_percent: (between trust 0 " (text upper[0]) ")")))
+    EMIT reason 5
+    RETURN
+  END IF
+  IF (not (says proof first 6 (join "  ASSUME fresh_percent: (between fresh 0 " (text upper[1]) ")")))
+    EMIT reason 6
+    RETURN
+  END IF
+  LET budget = 7
+  IF (not (says proof first 7 (join "  ASSUME enough: (<= " (text budget) " budget)")))
+    EMIT reason 7
+    RETURN
+  END IF
+  IF (not (says proof first 8 "  SHOW (exists result (and"))
+    EMIT reason 8
+    RETURN
+  END IF
+  IF (not (says proof first 9 "    (halted (run Check.run trust fresh budget trust_tail fresh_tail) 6 7"))
+    EMIT reason 9
+    RETURN
+  END IF
+  IF (not (says proof first 10 "      (registers trust fresh (* trust fresh) (+ (* trust fresh) 50) result)"))
+    EMIT reason 10
+    RETURN
+  END IF
+  IF (not (says proof first 11 "      (event support result))"))
+    EMIT reason 11
+    RETURN
+  END IF
+  IF (not (says proof first 12 "    (fits (* trust fresh))"))
+    EMIT reason 12
+    RETURN
+  END IF
+  IF (not (says proof first 13 "    (fits (+ (* trust fresh) 50))"))
+    EMIT reason 13
+    RETURN
+  END IF
+  IF (not (says proof first 14 "    (fits result)"))
+    EMIT reason 14
+    RETURN
+  END IF
+  IF (not (says proof first 15 "    (between result 0 (min trust fresh))"))
+    EMIT reason 15
+    RETURN
+  END IF
+  LET scale = 100
+  LET margin = 50
+  IF (not (says proof first 16 (join "    (<= (- (* " (text scale) " result) " (text margin) ") (* trust fresh))")))
+    EMIT reason 16
+    RETURN
+  END IF
+  IF (not (says proof first 17 (join "    (< (* trust fresh) (+ (* " (text scale) " result) " (text margin) "))))")))
+    EMIT reason 17
+    RETURN
+  END IF
+  IF (not (says proof first 18 "  PROOF"))
+    EMIT reason 18
+    RETURN
+  END IF
+  IF (not (says proof first 19 "    EXPAND support"))
+    EMIT reason 19
+    RETURN
+  END IF
+
+  ! Parse product_bound as canonical unsigned decimal, with a checked
+  ! multiply-add. Rebuilding the line also rejects a changed predicate.
+  VAR prefix: Bytes[64], product: Int
+  SET prefix = "    INVARIANT product_bound: (between (* trust fresh) 0 "
+  SET pos = (+ first[20] (size prefix))
+  LET digits = (- (- first[21] pos) 2)
+  IF (< digits 1)
+    EMIT reason 20
+    RETURN
+  END IF
+  IF (> digits 10)
+    EMIT reason 20
+    RETURN
+  END IF
+  REPEAT digits LIMIT 10
+    LET digit = (- proof[pos] 48)
+    IF (< digit 0)
+      EMIT reason 20
+      RETURN
+    END IF
+    IF (> digit 9)
+      EMIT reason 20
+      RETURN
+    END IF
+    IF (> product (/ (- 2147483647 digit) 10))
+      EMIT reason 20
+      RETURN
+    END IF
+    SET product = (+ (* product 10) digit)
+    SET pos = (+ pos 1)
+  END REPEAT
+  IF (not (says proof first 20 (join prefix (text product) ")")))
+    EMIT reason 20
+    RETURN
+  END IF
+  IF (not (says proof first 21 "    EXECUTE Check.run"))
+    EMIT reason 21
+    RETURN
+  END IF
+  IF (not (says proof first 22 "    ARITHMETIC"))
+    IF (not (says proof first 22 "    AUTO"))
+      EMIT reason 22
+      RETURN
+    END IF
+  END IF
+  IF (not (says proof first 23 "  END PROOF"))
+    EMIT reason 23
+    RETURN
+  END IF
+  IF (not (says proof first 24 "END THEOREM"))
+    EMIT reason 24
+    RETURN
+  END IF
+
+  ! EXECUTE unifies the seven charged rows with the goal. The two reads
+  ! bind t and f regardless of tails. FT invokes multiplication commutativity.
+  IF (not (= (size tape) 31))
+    EMIT reason 32
+    RETURN
+  END IF
+  LET bias = tape[0]
+  LET divisor = tape[1]
+  IF (not (= tape[2] 0))
+    EMIT reason 32
+    RETURN
+  END IF
+  IF (not (= divisor scale))
+    EMIT reason 32
+    RETURN
+  END IF
+  IF (not (matches tape[3] tape[4] tape[5] tape[6] 1 0 0 -3))
+    EMIT reason 33
+    RETURN
+  END IF
+  IF (not (matches tape[7] tape[8] tape[9] tape[10] 1 1 1 -3))
+    EMIT reason 34
+    RETURN
+  END IF
+  IF (not (matches tape[11] tape[12] tape[13] tape[14] 2 2 left right))
+    EMIT reason 35
+    RETURN
+  END IF
+  IF (not (matches tape[15] tape[16] tape[17] tape[18] 3 3 2 -1))
+    EMIT reason 36
+    RETURN
+  END IF
+  IF (not (matches tape[19] tape[20] tape[21] tape[22] 4 4 3 -2))
+    EMIT reason 37
+    RETURN
+  END IF
+  IF (not (matches tape[23] tape[24] tape[25] tape[26] 5 0 4 0))
+    EMIT reason 38
+    RETURN
+  END IF
+  IF (not (matches tape[27] tape[28] tape[29] tape[30] 6 0 0 0))
+    EMIT reason 39
+    RETURN
+  END IF
+  LET charges = (/ (- (size tape) 3) 4)
+  IF (> charges budget)
+    EMIT reason 40
+    RETURN
+  END IF
+  IF (> charges 262144)
+    EMIT reason 40
+    RETURN
+  END IF
+
+  ! Both tactics discharge the same remaining arithmetic obligations.
+  ! Product nonnegative. Check the proposed invariant using actual operands.
+  LET a = upper[tape[13]]
+  LET b = upper[tape[14]]
+  IF (< product (* a b))
+    EMIT reason 41
+    RETURN
+  END IF
+  ! Product <= divisor*t and <= divisor*f. Adding 0 <= k < divisor
+  ! preserves nonnegativity and gives quotient <= each input.
+  IF (> a divisor)
+    EMIT reason 42
+    RETURN
+  END IF
+  IF (> b divisor)
+    EMIT reason 42
+    RETURN
+  END IF
+  IF (< bias 0)
+    EMIT reason 42
+    RETURN
+  END IF
+  IF (>= bias divisor)
+    EMIT reason 42
+    RETURN
+  END IF
+  ! Residual = remainder - k. Its two endpoints must fit [-50,50).
+  ! With D = 100 this forces k = 50, as required by the register goal.
+  LET low = (- 0 bias)
+  LET high = (- (- divisor 1) bias)
+  IF (< low (- 0 margin))
+    EMIT reason 43
+    RETURN
+  END IF
+  IF (>= high margin)
+    EMIT reason 43
+    RETURN
+  END IF
+  LET numerator = (sum_bound product bias)
+  IF (< numerator 0)
+    EMIT reason 44
+    RETURN
+  END IF
+  LET quotient = (quotient_bound numerator divisor)
+
+  ! Only now serialize Header, Trace, Bounds and Window in rule order.
+  EMIT word 0
+  SET pos = 0
+  REPEAT (size tape) LIMIT 31
+    EMIT word tape[pos]
+    SET pos = (+ pos 1)
+  END REPEAT
+  EMIT word 7
+  EMIT word product
+  EMIT word numerator
+  EMIT word quotient
+  EMIT word 8
+  EMIT word low
+  EMIT word high
+  EMIT word divisor
+  RETURN
+END ROUTINE
+END UNIT SupportProof

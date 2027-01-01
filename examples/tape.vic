@@ -1,0 +1,79 @@
+UNIT BinaryTape VERSION 1
+EXPORT main
+
+ENTRY ROUTINE main()
+  EFFECTS LOCAL USING NONE
+  YIELDS result: Int, moves: Int
+  BUFFER left: List
+  BUFFER right: List
+  VAR symbol: Int, state: Int, direction: Int
+  VAR total: Int, index: Int, steps: Int
+  ! The head starts on the first digit of 1011111111111111.
+  ! The top of each stack is the nearest cell. A missing cell is blank (-1).
+  SET symbol = 1
+  REPEAT 14 LIMIT 14
+    PUSH right 1
+  END REPEAT
+  PUSH right 0
+
+  ! State 0 scans right to the first blank. State 1 carries left.
+  ! The carry turns a 1 into 0 until it finds a 0 or a blank. State 2 halts.
+  WHILE (< state 2)
+    IF (= state 0)
+      IF (= symbol -1)
+        SET state = 1
+        SET direction = -1
+      ELSE
+        SET direction = 1
+      END IF
+    ELSE
+      IF (= symbol 1)
+        SET symbol = 0
+        SET direction = -1
+      ELSE
+        SET symbol = 1
+        SET state = 2
+        SET direction = 0
+      END IF
+    END IF
+
+    IF (= direction 1)
+      PUSH left symbol
+      SET symbol = -1
+      IF (> (used right) 0)
+        SET symbol = (item right (- (used right) 1))
+        POP right
+      END IF
+      SET steps = (+ steps 1)
+    END IF
+    IF (= direction -1)
+      PUSH right symbol
+      SET symbol = -1
+      IF (> (used left) 0)
+        SET symbol = (item left (- (used left) 1))
+        POP left
+      END IF
+      SET steps = (+ steps 1)
+    END IF
+  END WHILE
+
+  ! Read the halted tape from left to right and convert the binary result.
+  WHILE (< index (used left))
+    SET total = (+ (* total 2) (item left index))
+    SET index = (+ index 1)
+  END WHILE
+  SET total = (+ (* total 2) symbol)
+  WHILE (> (used right) 0)
+    LET digit = (item right (- (used right) 1))
+    POP right
+    IF (>= digit 0)
+      SET total = (+ (* total 2) digit)
+    END IF
+  END WHILE
+  RELEASE left
+  RELEASE right
+  EMIT result total
+  EMIT moves steps
+  RETURN
+END ROUTINE
+END UNIT BinaryTape

@@ -1,0 +1,27 @@
+UNIT Scoring VERSION 1
+EXPORT route_score
+
+PURE ROUTINE weighted(quality: Int) -> Fixed
+  REQUIRES (>= quality 0)
+  REQUIRES (<= quality 1000)
+  LET rating = (fixed quality)
+  RETURN (* rating (fixed 875))
+END ROUTINE
+
+PURE ROUTINE route_score(quality: Int, delays: Int) -> Fixed
+  REQUIRES (>= delays 0)
+  REQUIRES (<= delays 4)
+  ENSURES (>= result (fixed 0))
+  VAR total: Fixed
+  SET total = (weighted quality)
+  LET penalty = (fixed 125)
+  REPEAT delays LIMIT 4
+    IF (>= total penalty)
+      SET total = (- total penalty)
+    ELSE
+      SET total = (fixed 0)
+    END IF
+  END REPEAT
+  RETURN total
+END ROUTINE
+END UNIT Scoring

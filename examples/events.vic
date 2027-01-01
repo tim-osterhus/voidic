@@ -1,0 +1,32 @@
+UNIT Events VERSION 1
+EXPORT main
+
+ENTRY ROUTINE main()
+  EFFECTS LOCAL USING NONE
+  YIELDS length: Int, count: Int
+  BUFFER trail: Text
+  BUFFER counts: Map
+  VAR event: Int
+
+  ! Each host event appends one byte and updates its frequency.
+  ! The host can send -1 to stop, or leave the program waiting for more.
+  WHILE TRUE
+    RECEIVE event
+    IF (= event -1)
+      RELEASE trail
+      RELEASE counts
+      RETURN
+    END IF
+    PUSH trail event
+    VAR count_for_byte: Int
+    IF (contains counts event)
+      SET count_for_byte = (item counts event)
+    END IF
+    SET count_for_byte = (+ count_for_byte 1)
+    INSERT counts event count_for_byte
+    EMIT length (used trail)
+    EMIT count count_for_byte
+  END WHILE
+  RETURN
+END ROUTINE
+END UNIT Events

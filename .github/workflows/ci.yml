@@ -22,6 +22,7 @@ jobs:
         shell: bash
         run: |
           temp=$(mktemp -d "$RUNNER_TEMP/voidic.XXXXXXXX")
+          test "$(./voidic --version)" = 'voidic 0.5.0'
           ./voidic check examples/route.vic --profile manila
           cat examples/trip.json | ./voidic run examples/route.vic --profile manila > "$temp/source.txt"
           ./voidic build examples/route.vic --profile manila --out "$temp/route.vit"
@@ -41,3 +42,70 @@ jobs:
           fi
           grep -q 'EEXIST' "$temp/overwrite.err"
           diff -u "$temp/expected.txt" "$temp/report.txt"
+      - name: Language examples
+        shell: bash
+        run: |
+          temp=$(mktemp -d "$RUNNER_TEMP/voidic-language.XXXXXXXX")
+          ./voidic check examples/compare.vic --library examples/scoring.vic
+          printf '%s\n' '{}' | ./voidic run examples/compare.vic --library examples/scoring.vic > "$temp/source.txt"
+          ./voidic build examples/compare.vic --library examples/scoring.vic --out "$temp/compare.vit"
+          printf '%s\n' '{}' | ./voidic run "$temp/compare.vit" > "$temp/replay.txt"
+          printf '%s\n' 'first: 0.500' 'second: 0.656' > "$temp/expected.txt"
+          diff -u "$temp/expected.txt" "$temp/source.txt"
+          diff -u "$temp/expected.txt" "$temp/replay.txt"
+
+          node --permission --allow-fs-read=. examples/jobs.mjs > "$temp/jobs.txt"
+          printf '%s\n' 'Ready: waiting' 'Paused: suspended' \
+            'Original: waiting' 'length: 1' 'count: 1' 'length: 2' 'count: 1' 'length: 3' 'count: 2' \
+            'Restored: waiting' 'length: 1' 'count: 1' 'length: 2' 'count: 1' 'length: 3' 'count: 2' \
+            'Stopped: done' > "$temp/jobs-expected.txt"
+          diff -u "$temp/jobs-expected.txt" "$temp/jobs.txt"
+      - name: Produce and replay proof certificates
+        shell: bash
+        run: |
+          temp=$(mktemp -d "$RUNNER_TEMP/voidic-proof.XXXXXXXX")
+          examples=proof/examples
+          produce=(node --permission --allow-fs-read=. --allow-fs-write="$temp" proof/run.mjs prove)
+          # Replay has no write grant or read grant for the producer or proof sidecars.
+          replay=(node --permission
+            --allow-fs-read=package.json --allow-fs-read=index.ts --allow-fs-read=ledger.ts
+            --allow-fs-read=session.ts --allow-fs-read=ledger
+            --allow-fs-read=proof/run.mjs --allow-fs-read=proof/pins.json
+            --allow-fs-read=proof/reader.mjs --allow-fs-read=proof/check.vic
+            --allow-fs-read="$examples/rules.env" --allow-fs-read="$temp")
+
+          for variant in original commuted; do
+            base="$examples/$variant"
+            certificate="$temp/$variant.vic.cert"
+            "${produce[@]}" --source "$base.vic" --claim "$base.claim" --env "$examples/rules.env" \
+              --proof "$base.vic.pf" --out "$certificate" > "$temp/$variant.prove.json"
+            test "$(wc -c < "$certificate")" -eq 160
+            grep -q '"status":"verified"' "$temp/$variant.prove.json"
+            "${replay[@]}" --allow-fs-read="$base.vic" --allow-fs-read="$base.claim" proof/run.mjs verify \
+              --source "$base.vic" --claim "$base.claim" --env "$examples/rules.env" \
+              --cert "$certificate" > "$temp/$variant.verify.json"
+            grep -q '"status":"verified"' "$temp/$variant.verify.json"
+          done
+
+          base="$examples/original"
+          certificate="$temp/original.vic.cert"
+          cp "$certificate" "$temp/before.cert"
+          if "${produce[@]}" --source "$base.vic" --claim "$base.claim" --env "$examples/rules.env" \
+            --proof "$base.vic.pf" --out "$certificate" 2> "$temp/overwrite.json"; then
+            echo 'Expected the existing certificate to be refused' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          grep -q '"stage":"output"' "$temp/overwrite.json"
+          cmp "$certificate" "$temp/before.cert"
+
+          if "${replay[@]}" --allow-fs-read="$base.vic" --allow-fs-read="$base.claim" proof/run.mjs verify \
+            --source "$base.vic" --claim "$base.claim" --env "$examples/rules.env" \
+            --cert "$temp/commuted.vic.cert" 2> "$temp/crossed.json"; then
+            echo 'Expected the certificate for the other claim to be refused' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          grep -q '"stage":"checker"' "$temp/crossed.json"

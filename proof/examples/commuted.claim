@@ -1,0 +1,1 @@
+support_correct FT Check.run trust,fresh:Int[0,100] tails:Int[] budget:Nat>=7 halt:6/7 regs:t,f,t*f,t*f+50,r emit:support(r) fits:i32 0<=r<=min(t,f) -50<=t*f-100*r<50

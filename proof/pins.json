@@ -1,0 +1,27 @@
+{
+  "node": "v24.15.0",
+  "package": "0.5.0",
+  "modules": {
+    "package.json": "63652f28fed23601444aa705f67bc3f7edf288ab0d0fae3a537cfc5972dce079",
+    "index.ts": "5ff713ec0e700ac3c64876c4f44a0cb4ae7af78867fd6085603d107f26190c80",
+    "ledger.ts": "230ee746e7a852ba6002d58dd9f5ebc72d8c12e8d68ab5b53700391b461334b9",
+    "session.ts": "0b0be1f4caf827bd25be47f472c37067a8c51207b15bf841f2d904d5ea7835c1",
+    "ledger/cache.ts": "9a3ae2d494e62d231c14e76ac6c768a8aee474cb33750373b2dbc8da3d1d05db",
+    "ledger/compile.ts": "88d43ac40ddc23571bd9ac95d627c2dec259a971e5fab542691d588dbe5bc9f7",
+    "ledger/effects.ts": "71073723dbc6f026a0a42934ed31adae3b1df1abd055aa2ad82f5d76896d00c2",
+    "ledger/front.ts": "dc18a91fdda81fea2d424b021ff5fa11f238adc18ce8fe8eff423d03f6634a5e",
+    "ledger/machine.ts": "cf861ffe761b4d9f7afc110cb6852d35a016c392d5e2b627b5711e3ce053a006",
+    "ledger/meter.ts": "cb7cb22ac0624cb044e43d7229f747d2b3f5753819300b58d5d95ceaf3ea1908",
+    "ledger/program.ts": "93fd7110e8e90c818aeddc0d53b9f9a36084448a28025d34ca65c15f950f7b5d",
+    "ledger/storage.ts": "ab80076d5f7f03a48ee6b34ae70099035fbddcf03a859c722bde0475b8860f40",
+    "ledger/tape.ts": "0777cb355e634f30f18cdc1ff0ca6319e2e036597581073f1e4c877ecadfe212",
+    "ledger/types.ts": "b4cece48d3551dcbd03debcd81ec5b7da9a6d857a4990f51781915c91da792f4"
+  },
+  "reader": "a22e2356a7f2dac1a3215f5dfc3e02cd346fb1f60d2490c8c0eeadeac15bca32",
+  "checker": "105d4ac0256e9b62d425dace4d8106dafa6050f62838d9ceaf013480eb8d8524",
+  "producer": "37a9f36ee28aceec77b9f70a77655b8ae0f61b4d09bc7aa5e4a8b36ebec34787",
+  "sources": [
+    "e53c5f9276e6cf65fc10fc152bf75eb99e524e5290f059a29b7cc12b95f42047",
+    "39dcdde248fea8ea4f07640447c2719f886561e3be9771bccec6eaca65de5dde"
+  ]
+}

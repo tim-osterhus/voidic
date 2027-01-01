@@ -9,7 +9,8 @@ const help = `voidic ${metadata.version} — run Voidic programs on the bounded 
 
   voidic run FILE [--input DATA] [--save REPORT]
   voidic check FILE
-  voidic debug FILE [--input DATA] [--break LINE] [--steps N]
+  voidic debug FILE [--input DATA] [--break LINE]
+                    [--steps N | [--step-in N] [--step-out N]]
   voidic build FILE --out FILE.vit
   voidic --help | --version
 
@@ -23,15 +24,23 @@ Standalone also allows --input instead of stdin and --save to copy run
 output to a new text file. Stations use stdin and stdout only for data.
 Each input is limited to 8 MiB. --save and --out never replace files.
 
-Debug pauses at the first executable statement at or after LINE (from 1).
---steps N advances by N source steps from that stop or from entry.
-Without either option, debug runs to completion or failure.
+Debug pauses at the first executable sheet statement at or after LINE (from 1).
+Step counts start at that stop or at entry. The whole command shares one VM work
+budget and stops early on completion, failure or an unavailable host event.
+--steps N takes N source steps, stepping over calls.
+--step-in N takes N source steps, entering calls.
+--step-out N runs to the caller N times, starting after any --step-in steps.
+Stepping out from entry and debugging with no breakpoint or step options both
+run until the program finishes, faults or waits.
+
+RECEIVE uses host events. Use the portable tape API to supply those events,
+renew work in slices and drain output from a continuing job.
 `;
 
 const options = {
   run: ["input", "save"],
   check: [],
-  debug: ["input", "break", "steps"],
+  debug: ["input", "break", "steps", "step-in", "step-out"],
   build: ["out"],
 };
 
@@ -73,7 +82,10 @@ function parse([command, filename, ...args]) {
       usage("--save requires a text report path such as report.txt. Source, tape and proof names are reserved.");
     }
   }
-  for (const key of ["break", "steps"]) {
+  if (flags.steps !== undefined && (flags["step-in"] !== undefined || flags["step-out"] !== undefined)) {
+    usage("--steps cannot be combined with --step-in or --step-out.");
+  }
+  for (const key of ["break", "steps", "step-in", "step-out"]) {
     if (!flags[key]) continue;
     if (!/^\d+$/.test(flags[key]) || !Number.isSafeInteger(Number(flags[key])) || (key === "break" && !Number(flags[key]))) {
       usage(`Expected a ${key === "break" ? "positive" : "nonnegative"} integer for --${key}.`);
@@ -123,6 +135,7 @@ function main(args) {
     // Require a matching target before a tape can request input or run.
     profile: desktop ? "standalone" : flags.profile,
     input: () => readText(flags.input), breakLine: flags.break, steps: flags.steps,
+    stepIn: flags["step-in"], stepOut: flags["step-out"],
   });
   if (result.status === 0) {
     if (flags.out) {
